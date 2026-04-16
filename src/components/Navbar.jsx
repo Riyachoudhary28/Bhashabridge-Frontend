@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Languages, History, Star, User, LogOut, LayoutDashboard, Menu, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useUIContext } from '../context/LanguageContext';
 
 const Navbar = () => {
   const { user, logout } = useAuth();
@@ -10,11 +11,13 @@ const Navbar = () => {
   const location = useLocation();
   const [isOpen, setIsOpen] = React.useState(false);
 
+  const { uiLang, setUiLang, t } = useUIContext();
+
   const navLinks = [
-    { name: 'Translate', path: '/', icon: <Languages size={20} /> },
-    { name: 'History', path: '/history', icon: <History size={20} />, protected: true },
-    { name: 'Favorites', path: '/favorites', icon: <Star size={20} />, protected: true },
-    { name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard size={20} />, protected: true },
+    { name: t('navTranslate'), path: '/', icon: <Languages size={20} /> },
+    { name: t('navHistory'), path: '/history', icon: <History size={20} />, protected: true },
+    { name: t('navFavorites'), path: '/favorites', icon: <Star size={20} />, protected: true },
+    { name: t('navDashboard'), path: '/dashboard', icon: <LayoutDashboard size={20} />, protected: true },
   ];
 
   const filteredLinks = navLinks.filter(link => !link.protected || user);
@@ -51,6 +54,28 @@ const Navbar = () => {
               </Link>
             ))}
 
+            <div className="ml-4 pl-4 border-l border-gray-200 flex items-center">
+              <select
+                value={uiLang}
+                onChange={(e) => setUiLang(e.target.value)}
+                className="bg-orange-50 border border-orange-200 text-primary font-semibold text-sm rounded-lg px-2 py-1.5 outline-none cursor-pointer hover:bg-orange-100 transition-colors"
+                title="Change UI Language"
+              >
+                <option value="en">English</option>
+                <option value="hi">हिंदी</option>
+                <option value="bn">বাংলা</option>
+                <option value="ta">தமிழ்</option>
+                <option value="te">తెలుగు</option>
+                <option value="mr">मराठी</option>
+                <option value="gu">ગુજરાતી</option>
+                <option value="pa">ਪੰਜਾਬੀ</option>
+                <option value="kn">ಕನ್ನಡ</option>
+                <option value="ml">മലയാളം</option>
+                <option value="or">ଓଡ଼ିଆ</option>
+                <option value="ur">اردو</option>
+              </select>
+            </div>
+
             {user ? (
               <div className="flex items-center ml-4 pl-4 border-l border-gray-200 space-x-4">
                 <Link to="/profile" className="flex items-center space-x-2 p-1 hover:bg-gray-100 rounded-full pr-3">
@@ -62,7 +87,7 @@ const Navbar = () => {
                 <button
                   onClick={() => { logout(); navigate('/login'); }}
                   className="p-2 text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
-                  title="Logout"
+                  title={t('navLogout')}
                 >
                   <LogOut size={20} />
                 </button>
@@ -73,13 +98,13 @@ const Navbar = () => {
                   to="/login"
                   className="px-4 py-2 text-primary font-semibold hover:bg-orange-50 rounded-lg transition-all"
                 >
-                  Login
+                  {t('navLogin')}
                 </Link>
                 <Link
                   to="/register"
                   className="px-5 py-2 orange-gradient text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all active:scale-95"
                 >
-                  Sign Up
+                  {t('navSignUp')}
                 </Link>
               </div>
             )}

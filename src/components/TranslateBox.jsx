@@ -3,6 +3,7 @@ import { Copy, Check, Repeat, Volume2, Mic, ImageIcon, Loader2, Star, Trash2, La
 import toast from 'react-hot-toast';
 import { translateText, addFavorite, checkFavorite, removeFavorite, getHistory, getFavorites, transliterateText } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { useUIContext } from '../context/LanguageContext';
 import { Link } from 'react-router-dom';
 import SpeechInput from './SpeechInput';
 import ImageOCR from './ImageOCR';
@@ -25,6 +26,7 @@ const LANGUAGES = [
 
 const TranslateBox = ({ onTranslate, onFavorite }) => {
   const { user } = useAuth();
+  const { t } = useUIContext();
   const [sourceText, setSourceText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
   const [sourceLang, setSourceLang] = useState(user?.defaultSourceLang || 'en');
@@ -74,12 +76,13 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
     }
   }, [user]);
 
-  const handleTranslate = async () => {
-    if (!sourceText.trim()) return;
+  const handleTranslate = async (textToTranslate = sourceText) => {
+    const text = typeof textToTranslate === 'string' ? textToTranslate : sourceText;
+    if (!text.trim()) return;
     setIsLoading(true);
     try {
       const data = await translateText({
-        sourceText,
+        sourceText: text,
         sourceLang,
         targetLang,
         translationType: activeMode
@@ -168,12 +171,12 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
     <div className="w-full max-w-5xl mx-auto p-4 space-y-6">
       <div className="flex flex-wrap items-center justify-center gap-2 mb-8 bg-white/50 p-2 rounded-2xl w-fit mx-auto border border-orange-100 shadow-sm">
         {[
-          { id: 'text', icon: <Languages size={18} />, label: 'Text' },
-          { id: 'speech', icon: <Mic size={18} />, label: 'Speech' },
-          { id: 'ocr', icon: <ImageIcon size={18} />, label: 'Image/OCR' },
-          { id: 'transliterate', icon: <Type size={18} />, label: 'Transliterate' },
-          { id: 'history', icon: <History size={18} />, label: 'History' },
-          { id: 'favorites', icon: <Star size={18} />, label: 'Saved' },
+          { id: 'text', icon: <Languages size={18} />, label: t('modeText') },
+          { id: 'speech', icon: <Mic size={18} />, label: t('modeSpeech') },
+          { id: 'ocr', icon: <ImageIcon size={18} />, label: t('modeOCR') },
+          { id: 'transliterate', icon: <Type size={18} />, label: t('modeTranslit') },
+          { id: 'history', icon: <History size={18} />, label: t('modeHistory') },
+          { id: 'favorites', icon: <Star size={18} />, label: t('modeSaved') },
         ].map(mode => (
           <button
             key={mode.id}
@@ -213,7 +216,7 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
             {listLoading ? (
               <div className="flex flex-col items-center justify-center h-64 space-y-4">
                 <Loader2 size={40} className="text-primary animate-spin" />
-                <p className="text-gray-500 font-medium animate-pulse">Loading your data...</p>
+                <p className="text-gray-500 font-medium animate-pulse">Loading...</p>
               </div>
             ) : (activeMode === 'history' ? history : favorites).length === 0 ? (
               <div className="flex flex-col items-center justify-center h-64 text-gray-400 space-y-4">
@@ -295,14 +298,19 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
                   <textarea
                     value={sourceText}
                     onChange={(e) => setSourceText(e.target.value)}
-                    placeholder={activeMode === 'ocr' ? "Upload an image using the button below..." : "Paste or type text to translate..."}
+                    placeholder={activeMode === 'ocr' ? t('placeholderUpload') : t('placeholderPaste')}
                     className="w-full h-72 p-8 text-2xl glass rounded-[2.5rem] border-2 border-transparent focus:border-orange-300 focus:ring-0 resize-none custom-scrollbar transition-all shadow-sm group-hover:shadow-md"
                     readOnly={activeMode === 'ocr'}
                   />
                   {activeMode === 'ocr' && (
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                       <ImageOCR
-                        onTextExtracted={(text) => { setSourceText(text); setActiveMode('text'); }}
+                        onTextExtracted={(text) => { 
+                          const cleanText = text.replace(/[\r\n]+/g, ' ').trim();
+                          setSourceText(cleanText); 
+                          setActiveMode('text'); 
+                          handleTranslate(cleanText);
+                        }}
                       />
                     </div>
                   )}
@@ -375,10 +383,10 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
                     {isLoading ? (
                       <div className="flex flex-col items-center justify-center h-full space-y-4">
                         <Loader2 size={48} className="text-primary animate-spin" />
-                        <p className="text-sm font-bold text-gray-400 animate-pulse tracking-widest uppercase">Bridging languages...</p>
+                        <p className="text-sm font-bold text-gray-400 animate-pulse tracking-widest uppercase">{t('loading')}</p>
                       </div>
                     ) : (
-                      translatedText || "Translation will appear here..."
+                      translatedText || t('outputPlaceholder')
                     )}
                   </div>
                 </div>
@@ -399,7 +407,7 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
                     <Loader2 className="animate-spin" size={28} />
                   ) : (
                     <>
-                      <span>{activeMode === 'transliterate' ? 'Transliterate' : 'Translate Now'}</span>
+                      <span>{activeMode === 'transliterate' ? t('btnTransliterate') : t('btnTranslate')}</span>
                       {activeMode === 'transliterate' ? <Type size={28} /> : <Languages size={28} />}
                     </>
                   )}

@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'https://test-backend-six-ivory.vercel.app/api',
+  baseURL: import.meta.env.MODE === 'development' ? 'http://localhost:5000/api' : 'https://test-backend-six-ivory.vercel.app/api',
 });
 
 // Add a request interceptor to add the auth token to every request
