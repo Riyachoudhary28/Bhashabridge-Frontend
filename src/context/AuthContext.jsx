@@ -9,67 +9,45 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      fetchUser();
-    } else {
-      setLoading(false);
+    const savedUser = localStorage.getItem('guest_user');
+    if (savedUser) {
+      setUser(JSON.parse(savedUser));
     }
+    setLoading(false);
   }, []);
 
-  const fetchUser = async () => {
-    try {
-      const res = await api.get('/auth/me');
-      setUser(res.data.user);
-    } catch (err) {
-      localStorage.removeItem('token');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const login = async (email, password) => {
-    try {
-      const res = await api.post('/auth/login', { email, password });
-      localStorage.setItem('token', res.data.token);
-      setUser(res.data.user);
-      toast.success(res.data.message || 'Logged in successfully');
-      return true;
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Login failed');
-      return false;
-    }
+    // Simplistic mock login for "No Database" mode
+    const mockUser = { id: 'user_1', name: email.split('@')[0], email };
+    setUser(mockUser);
+    localStorage.setItem('guest_user', JSON.stringify(mockUser));
+    localStorage.setItem('token', 'mock_token_for_ui');
+    toast.success('Logged in as Guest');
+    return true;
   };
 
   const register = async (name, email, password) => {
-    try {
-      const res = await api.post('/auth/register', { name, email, password });
-      localStorage.setItem('token', res.data.token);
-      setUser(res.data.user);
-      toast.success(res.data.message || 'Registered successfully');
-      return true;
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Registration failed');
-      return false;
-    }
+    const mockUser = { id: 'user_1', name, email };
+    setUser(mockUser);
+    localStorage.setItem('guest_user', JSON.stringify(mockUser));
+    localStorage.setItem('token', 'mock_token_for_ui');
+    toast.success('Account created locally!');
+    return true;
   };
 
   const logout = () => {
+    localStorage.removeItem('guest_user');
     localStorage.removeItem('token');
     setUser(null);
     toast.success('Logged out');
   };
 
   const updatePreferences = async (prefs) => {
-    try {
-      const res = await api.put('/user/preferences', prefs);
-      setUser(res.data.user);
-      toast.success('Preferences updated');
-      return true;
-    } catch (err) {
-      toast.error('Failed to update preferences');
-      return false;
-    }
+    const updatedUser = { ...user, ...prefs };
+    setUser(updatedUser);
+    localStorage.setItem('guest_user', JSON.stringify(updatedUser));
+    toast.success('Preferences saved locally');
+    return true;
   };
 
   return (

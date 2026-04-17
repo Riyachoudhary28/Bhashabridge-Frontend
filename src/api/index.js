@@ -65,5 +65,4 @@ export const transliterateText = async (text, lang) => {
     return text;
   }
 };
-
 export default api;
