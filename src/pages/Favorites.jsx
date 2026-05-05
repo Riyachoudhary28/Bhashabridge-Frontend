@@ -27,6 +27,8 @@ const Favorites = () => {
     try {
       await removeFavorite(id);
       setFavorites(favorites.filter(f => f._id !== id));
+      window.dispatchEvent(new Event('favorites:changed'));
+      localStorage.setItem('favoritesUpdatedAt', Date.now().toString());
       toast.success('Removed from favorites');
     } catch (err) {
       toast.error('Failed to remove');

@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { Copy, Check, Repeat, Volume2, Mic, ImageIcon, Loader2, Star, Trash2, Languages, History, ArrowRight, Type } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { translateText, addFavorite, checkFavorite, removeFavorite, getHistory, getFavorites, transliterateText } from '../api';
+import { translateText, addFavorite, checkFavorite, removeFavorite, getHistory, getFavorites, transliterateText, getTextToSpeechUrl } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useUIContext } from '../context/LanguageContext';
 import { Link } from 'react-router-dom';
@@ -24,6 +24,29 @@ const LANGUAGES = [
   { code: 'ur', name: 'Urdu (اردو)' }
 ];
 
+const SPEECH_LOCALES = {
+  en: ['en-IN', 'en-US', 'en-GB', 'en'],
+  hi: ['hi-IN', 'hi'],
+  bn: ['bn-IN', 'bn-BD', 'bn'],
+  ta: ['ta-IN', 'ta'],
+  te: ['te-IN', 'te'],
+  mr: ['mr-IN', 'mr', 'hi-IN'],
+  gu: ['gu-IN', 'gu', 'hi-IN'],
+  pa: ['pa-IN', 'pa'],
+  kn: ['kn-IN', 'kn'],
+  ml: ['ml-IN', 'ml'],
+  or: ['or-IN', 'or'],
+  ur: ['ur-IN', 'ur-PK', 'ur']
+};
+
+const SERVER_TTS_LANGS = new Set(['hi', 'bn', 'ta', 'te', 'mr', 'gu', 'pa', 'kn', 'ml', 'or', 'ur']);
+
+const transliterateGurmukhiToDevanagari = (text) => Array.from(text, (char) => {
+  const code = char.codePointAt(0);
+  if (code < 0x0A00 || code > 0x0A7F) return char;
+  return String.fromCodePoint(0x0900 + (code - 0x0A00));
+}).join('');
+
 const TranslateBox = ({ onTranslate, onFavorite }) => {
   const { user } = useAuth();
   const { t } = useUIContext();
@@ -36,10 +59,28 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
   const [isFavorited, setIsFavorited] = useState(false);
   const [favoriteId, setFavoriteId] = useState(null);
   const [activeMode, setActiveMode] = useState('text'); // text, speech, ocr, history, favorites
+  const [ocrAction, setOcrAction] = useState('translate');
   const [currentTranslationId, setCurrentTranslationId] = useState(null);
   const [history, setHistory] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [listLoading, setListLoading] = useState(false);
+  const [voices, setVoices] = useState([]);
+  const audioRef = useRef(null);
+
+  useEffect(() => {
+    if (!window.speechSynthesis) return;
+
+    const loadVoices = () => {
+      setVoices(window.speechSynthesis.getVoices());
+    };
+
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (activeMode === 'history' || activeMode === 'favorites') {
@@ -71,21 +112,25 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
 
   useEffect(() => {
     if (user) {
-      setSourceLang(user.defaultSourceLang);
-      setTargetLang(user.defaultTargetLang);
+      setSourceLang(user.defaultSourceLang || 'en');
+      setTargetLang(user.defaultTargetLang || 'hi');
     }
   }, [user]);
 
-  const handleTranslate = async (textToTranslate = sourceText) => {
+  const handleTranslate = async (
+    textToTranslate = sourceText,
+    sourceLangOverride = sourceLang,
+    translationTypeOverride = activeMode
+  ) => {
     const text = typeof textToTranslate === 'string' ? textToTranslate : sourceText;
     if (!text.trim()) return;
     setIsLoading(true);
     try {
       const data = await translateText({
         sourceText: text,
-        sourceLang,
+        sourceLang: sourceLangOverride,
         targetLang,
-        translationType: activeMode
+        translationType: translationTypeOverride
       });
       setTranslatedText(data.translatedText);
       setCurrentTranslationId(data.translationId);
@@ -103,12 +148,16 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
     }
   };
 
-  const handleTransliterate = async () => {
-    if (!sourceText.trim()) return;
+  const handleTransliterate = async (textToTransliterate = sourceText, targetLangOverride = targetLang) => {
+    const text = typeof textToTransliterate === 'string' ? textToTransliterate : sourceText;
+    if (!text.trim()) return;
     setIsLoading(true);
     try {
-      const res = await transliterateText(sourceText, targetLang);
+      const res = await transliterateText(text, targetLangOverride);
       setTranslatedText(res);
+      setCurrentTranslationId(null);
+      setIsFavorited(false);
+      setFavoriteId(null);
     } catch (err) {
       toast.error('Transliteration failed');
     } finally {
@@ -130,14 +179,60 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const speak = (text, lang) => {
+  const findVoice = (lang) => {
+    const preferredLocales = SPEECH_LOCALES[lang] || [lang];
+    const availableVoices = voices.length ? voices : window.speechSynthesis.getVoices();
+
+    return preferredLocales
+      .map((locale) => availableVoices.find((voice) => voice.lang.toLowerCase() === locale.toLowerCase())
+        || availableVoices.find((voice) => voice.lang.toLowerCase().startsWith(locale.toLowerCase())))
+      .find(Boolean);
+  };
+
+  const speakWithLang = (text, lang) => {
     if (!text) return;
     const utterance = new SpeechSynthesisUtterance(text);
-    // Find best matching voice for language
-    const voices = window.speechSynthesis.getVoices();
-    const voice = voices.find(v => v.lang.startsWith(lang));
+
+    const preferredLocale = SPEECH_LOCALES[lang]?.[0] || lang;
+    const voice = findVoice(lang);
+
+    utterance.lang = voice?.lang || preferredLocale;
     if (voice) utterance.voice = voice;
+    window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance);
+  };
+
+  const speak = (text, lang) => {
+    if (!text) return;
+
+    if (SERVER_TTS_LANGS.has(lang)) {
+      window.speechSynthesis?.cancel();
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+
+      const audio = new Audio(getTextToSpeechUrl(text, lang));
+      audioRef.current = audio;
+      audio.onerror = () => {
+        const fallbackText = lang === 'pa' ? transliterateGurmukhiToDevanagari(text) : text;
+        const fallbackLang = lang === 'pa' ? 'hi' : lang;
+        speakWithLang(fallbackText, fallbackLang);
+      };
+      audio.play().catch(() => {
+        const fallbackText = lang === 'pa' ? transliterateGurmukhiToDevanagari(text) : text;
+        const fallbackLang = lang === 'pa' ? 'hi' : lang;
+        speakWithLang(fallbackText, fallbackLang);
+      });
+      return;
+    }
+
+    if (!window.speechSynthesis) {
+      toast.error('Speech is not supported in this browser');
+      return;
+    }
+
+    speakWithLang(text, lang);
   };
 
   const toggleFavorite = async () => {
@@ -162,6 +257,8 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
 
       // Notify parent to refresh favorites
       if (onFavorite) onFavorite();
+      window.dispatchEvent(new Event('favorites:changed'));
+      localStorage.setItem('favoritesUpdatedAt', Date.now().toString());
     } catch (err) {
       toast.error('Failed to update favorite');
     }
@@ -292,6 +389,32 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
                       lang={sourceLang}
                     />
                   )}
+                  {activeMode === 'ocr' && (
+                    <div className="flex items-center gap-1 bg-white/70 border border-orange-100 rounded-xl p-1 shadow-sm">
+                      <button
+                        type="button"
+                        onClick={() => setOcrAction('translate')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                          ocrAction === 'translate'
+                            ? 'bg-primary text-white shadow-sm'
+                            : 'text-gray-500 hover:text-primary'
+                        }`}
+                      >
+                        Translate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOcrAction('transliterate')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                          ocrAction === 'transliterate'
+                            ? 'bg-primary text-white shadow-sm'
+                            : 'text-gray-500 hover:text-primary'
+                        }`}
+                      >
+                        Transliterate
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="relative group">
@@ -305,11 +428,19 @@ const TranslateBox = ({ onTranslate, onFavorite }) => {
                   {activeMode === 'ocr' && (
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                       <ImageOCR
-                        onTextExtracted={(text) => { 
+                        sourceLang={sourceLang}
+                        onTextExtracted={(text, detectedLang) => { 
                           const cleanText = text.replace(/[\r\n]+/g, ' ').trim();
+                          const sourceLangForTranslation = detectedLang || sourceLang;
                           setSourceText(cleanText); 
-                          setActiveMode('text'); 
-                          handleTranslate(cleanText);
+                          setSourceLang(sourceLangForTranslation);
+                          if (ocrAction === 'transliterate') {
+                            setActiveMode('transliterate');
+                            handleTransliterate(cleanText, targetLang);
+                          } else {
+                            setActiveMode('text'); 
+                            handleTranslate(cleanText, sourceLangForTranslation, 'ocr');
+                          }
                         }}
                       />
                     </div>

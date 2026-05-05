@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getHistory, deleteHistoryItem } from '../api';
-import { Search, Trash2, Calendar, Languages, ExternalLink, ChevronLeft, ChevronRight, Loader2, Filter } from 'lucide-react';
+import { Search, Trash2, Calendar, Languages, ChevronLeft, ChevronRight, Loader2, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 
